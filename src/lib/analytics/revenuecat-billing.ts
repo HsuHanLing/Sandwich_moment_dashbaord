@@ -86,23 +86,29 @@ export function summarizeBilling(snapshot: BillingSnapshot, c: AnalyticsContext,
 }
 
 const snapshots = new Map<string, { at: number; result: Promise<BillingSnapshot> }>();
+export function customerLimit(env: Environment = process.env) {
+  // 500 was the previous default and is now below a live Moment project.
+  const raw = env.MOMENT_REVENUECAT_CUSTOMER_LIMIT;
+  const limit = Number(raw == null || raw === "" || raw === "500" ? 2000 : raw);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 2000) throw new Error("Live billing customer limit must be between 1 and 2000; larger projects require a scheduled ledger export");
+  return limit;
+}
 export async function fetchBillingSnapshot(env: Environment = process.env, fetcher: typeof fetch = fetch): Promise<BillingSnapshot> {
   const project = env.REVENUECAT_PROJECT_ID; const key = env.REVENUECAT_API_KEY;
   if (!project || !key) throw new Error("RevenueCat project or API key not configured");
-  const limit = Number(env.MOMENT_REVENUECAT_CUSTOMER_LIMIT || 500);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("Live billing customer limit must be between 1 and 500; larger projects require a scheduled ledger export");
+  const limit = customerLimit(env);
   const cacheKey = JSON.stringify([project, key]); const previous = snapshots.get(cacheKey);
   if (previous && Date.now() - previous.at < 1800000) return previous.result;
   const base = `https://api.revenuecat.com/v2/projects/${encodeURIComponent(project)}`;
   const abort = new AbortController();
   const deadline = AbortSignal.timeout(250000);
   let nextAt = 0;
-  const list = async <T,>(path: string): Promise<T[]> => {
+  const list = async <T,>(path: string, pages = 100): Promise<T[]> => {
     const items: T[] = []; const visited = new Set<string>();
     while (path) {
       abort.signal.throwIfAborted(); deadline.throwIfAborted();
       const url = new URL(path.startsWith("/") ? `https://api.revenuecat.com${path}` : path, base + "/");
-      if (url.origin !== "https://api.revenuecat.com" || !url.pathname.startsWith(`/v2/projects/${encodeURIComponent(project)}/`) || visited.has(url.href) || visited.size >= 100) throw new Error("Invalid or incomplete RevenueCat pagination");
+      if (url.origin !== "https://api.revenuecat.com" || !url.pathname.startsWith(`/v2/projects/${encodeURIComponent(project)}/`) || visited.has(url.href) || visited.size >= pages) throw new Error("Invalid or incomplete RevenueCat pagination");
       visited.add(url.href);
       const slot = Math.max(Date.now(), nextAt); nextAt = slot + 40;
       if (slot > Date.now()) await new Promise(resolve => setTimeout(resolve, slot - Date.now()));
@@ -119,12 +125,12 @@ export async function fetchBillingSnapshot(env: Environment = process.env, fetch
       const d = await r.json();
       if (!Array.isArray(d.items)) throw new Error("Incomplete RevenueCat list response");
       items.push(...d.items); path = d.next_page || "";
-      if (url.pathname.endsWith("/customers") && items.length > limit) throw new Error("RevenueCat customer count exceeds the bounded live-query limit; connect a scheduled ledger export");
     }
     return items;
   };
   const result = (async () => {
-    const [products, customers] = await Promise.all([list<Product>(base + "/products?limit=100"), list<{ id: string }>(base + "/customers?limit=100")]);
+    const [products, customers] = await Promise.all([list<Product>(base + "/products?limit=100"), list<{ id: string }>(base + "/customers?limit=100", 40)]);
+    if (customers.length > limit) throw new Error(`RevenueCat has ${customers.length} customers; live payer metrics support ${limit}. Connect a scheduled ledger export`);
     const snapshot: BillingSnapshot = { fetched_at: "", customer_count: customers.length, products, purchases: [], subscriptions: [] };
     let cursor = 0;
     await Promise.all(Array.from({ length: 8 }, async () => {

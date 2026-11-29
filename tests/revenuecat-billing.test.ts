@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { summarizeBilling, fetchBillingSnapshot, type BillingSnapshot } from "../src/lib/analytics/revenuecat-billing.ts";
+import { summarizeBilling, fetchBillingSnapshot, customerLimit, type BillingSnapshot } from "../src/lib/analytics/revenuecat-billing.ts";
 import type { RevenueCatSource } from "../src/lib/analytics/revenuecat-source.ts";
 import { dates } from "../src/lib/analytics/context.ts";
 
@@ -80,6 +80,12 @@ test("purchase-time version and unknown product periods are not guessed from cur
   assert.equal(r.payers, 2); assert.equal(r.subscriptions, null); assert.equal(r.products[0].period, null);
 });
 
+test("the previous 500-customer default is raised so a live Moment project can still sweep payers", () => {
+  assert.equal(customerLimit({}), 2000);
+  assert.equal(customerLimit({ MOMENT_REVENUECAT_CUSTOMER_LIMIT: "500" }), 2000);
+  assert.equal(customerLimit({ MOMENT_REVENUECAT_CUSTOMER_LIMIT: "1200" }), 1200);
+  assert.throws(() => customerLimit({ MOMENT_REVENUECAT_CUSTOMER_LIMIT: "2001" }), /2000/);
+});
 test("billing pagination cannot send the credential to a foreign origin", async () => {
   const urls: string[] = [];
   await assert.rejects(fetchBillingSnapshot({ REVENUECAT_PROJECT_ID: "test", REVENUECAT_API_KEY: "test-only-pagination-key" }, (async (url: string | URL | Request) => {
