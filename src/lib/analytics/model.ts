@@ -168,7 +168,7 @@ export function buildReport(c: AnalyticsContext, input: Input) {
     const rows = events.filter(r => r.date === date); const di = installs.filter(r => r.date === date);
     const tx = paid.filter(t => dateInZone(new Date(t.purchased_at), c.timezone) === date);
     const ds = conversations.filter(s => s.activity_dates.includes(date));
-    const prior = allDayUsers(shiftDate(date, -1)); const current = allDayUsers(date);
+    const prior = allDayUsers(shiftDate(date, -1)); const weekPrior = allDayUsers(shiftDate(date, -7)); const current = allDayUsers(date);
     const duration = new Map<string, number>();
     rows.forEach(r => { if (r.install_key && r.ga_session_id) { const k = `${r.install_key}:${r.ga_session_id}`; duration.set(k, (duration.get(k) || 0) + r.engagement_sec); } });
     return { date, active_users: a.events ? users(undefined, rows) : null, new_users: a.events ? unique(di.map(i => i.install_key)) : null,
@@ -180,6 +180,8 @@ export function buildReport(c: AnalyticsContext, input: Input) {
       dispose_rate: a.conversations ? ratio(ds.filter(s => s.deleted_at && dateInZone(new Date(s.deleted_at), c.timezone) === date).length, ds.length) : null,
       d1_cohort: a.events ? prior.size : null, d1_returned: a.events ? [...prior].filter(u => current.has(u)).length : null,
       d1_retention: a.events ? ratio([...prior].filter(u => current.has(u)).length, prior.size) : null,
+      d7_cohort: a.events ? weekPrior.size : null, d7_returned: a.events ? [...weekPrior].filter(u => current.has(u)).length : null,
+      d7_retention: a.events ? ratio([...weekPrior].filter(u => current.has(u)).length, weekPrior.size) : null,
       revenue: paymentReady ? sum(tx, net) : input.revenuecat?.daily.find(r => r.date === date)?.revenue ?? null,
       recharge_revenue: paymentReady ? sum(tx.filter(t => classify(t) === "recharge"), net) : null,
       bundle_revenue: paymentReady ? sum(tx.filter(t => classify(t) === "bundle"), net) : null,

@@ -254,3 +254,8 @@ test("D1 uses previous-day active users, not the installation cohort", () => {
   input.events.push({ ...r, event: "chat_page_view", date: "2026-11-03", user_key: "returning-user" } as Rollup);
   const d = buildReport(context, input); assert.equal(d.daily[6].d1_retention, 100);
 });
+test("D7 uses active users from seven days earlier, not the installation cohort", () => {
+  const input = setup(); const r = input.events[0];
+  input.events.push({ ...r, event: "chat_page_view", date: "2026-10-28", user_key: "returning-user" } as Rollup);
+  const d = buildReport(context, input); assert.equal(d.daily[6].d7_retention, 100);
+});

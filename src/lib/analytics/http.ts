@@ -9,7 +9,8 @@ export async function analyticsGET(request: Request) {
   catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : "Invalid query" }, { status: 400 }); }
   try {
     const kind = new URL(request.url).pathname.split("/").pop() || "analytics";
-    const [report, previous] = await Promise.all([loadReport(context, kind === "retention" ? 14 : 1), new URL(request.url).searchParams.get("compare") === "true" ? loadReport(previousContext(context)) : Promise.resolve(null)]);
+    const historyDays = kind === "retention" ? 14 : kind === "daily-trend" ? 7 : 1;
+    const [report, previous] = await Promise.all([loadReport(context, historyDays), new URL(request.url).searchParams.get("compare") === "true" ? loadReport(previousContext(context)) : Promise.resolve(null)]);
     // Ledger revenue attributes refunds to the original purchase; Charts uses
     // refund posting dates. Never compute a change across different bases.
     const prior = previous && report.meta.revenue_source !== previous.meta.revenue_source
