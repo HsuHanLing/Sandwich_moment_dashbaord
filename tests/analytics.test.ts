@@ -249,13 +249,26 @@ test("feed authentication and validation reject unverified money, country codes 
   assert.throws(() => validateFeed({ feed: "transactions", rows: [{ ...tx, currency: "US" }] }));
   assert.throws(() => validateFeed({ feed: "conversations", rows: [{ event_type: "user_message" }] }));
 });
-test("D1 uses previous-day active users, not the installation cohort", () => {
+test("D1 retention follows the new-install cohort to the next day", () => {
   const input = setup(); const r = input.events[0];
-  input.events.push({ ...r, event: "chat_page_view", date: "2026-11-03", user_key: "returning-user" } as Rollup);
-  const d = buildReport(context, input); assert.equal(d.daily[6].d1_retention, 100);
+  input.installs.push({ date: "2026-11-03", install_key: "cohort-d1", sent_dates: [] });
+  input.events.push(
+    { ...r, event: "first_open", date: "2026-11-03", user_key: "cohort-d1", install_key: "cohort-d1" } as Rollup,
+    { ...r, event: "chat_page_view", date: "2026-11-04", user_key: "cohort-d1", install_key: "cohort-d1" } as Rollup,
+  );
+  const d = buildReport(context, input);
+  assert.equal(d.daily[5].d1_retention, 100);
+  assert.equal(d.daily[6].d1_retention, null);
 });
-test("D7 uses active users from seven days earlier, not the installation cohort", () => {
-  const input = setup(); const r = input.events[0];
-  input.events.push({ ...r, event: "chat_page_view", date: "2026-10-28", user_key: "returning-user" } as Rollup);
-  const d = buildReport(context, input); assert.equal(d.daily[6].d7_retention, 100);
+test("D7 retention follows the new-install cohort seven days later", () => {
+  const c = { ...context, end: "2026-11-05", days: 8 };
+  const input = demoInput(c); const r = input.events[0];
+  input.installs = [{ date: "2026-10-29", install_key: "cohort-d7", sent_dates: [] }];
+  input.events.push(
+    { ...r, event: "first_open", date: "2026-10-29", user_key: "cohort-d7", install_key: "cohort-d7" } as Rollup,
+    { ...r, event: "chat_page_view", date: "2026-11-05", user_key: "cohort-d7", install_key: "cohort-d7" } as Rollup,
+  );
+  const d = buildReport(c, input);
+  assert.equal(d.daily[0].d7_retention, 100);
+  assert.equal(d.daily[0].d1_retention, 0);
 });

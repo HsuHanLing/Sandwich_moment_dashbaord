@@ -102,7 +102,6 @@ export function buildReport(c: AnalyticsContext, input: Input) {
   const eventUsers = (event: string) => new Set(events.filter(r => r.event === event && valid(r) && r.user_key).map(r => r.user_key!));
   const intersection = (left: Set<string>, right: Set<string>) => [...left].filter(u => right.has(u)).length;
   const chatUsers = eventUsers("message_send"); const exposedUsers = eventUsers("discover_card_exposure");
-  const allDayUsers = (date: string) => new Set(input.events.filter(r => r.date === date && r.user_key).map(r => r.user_key!));
   const installs = input.installs.filter(r => inRange(r.date, c));
   const activated = unique(installs.filter(r => r.sent_dates.some(d => inRange(d, c))).map(r => r.install_key));
   const activationReady = a.events;
@@ -168,7 +167,15 @@ export function buildReport(c: AnalyticsContext, input: Input) {
     const rows = events.filter(r => r.date === date); const di = installs.filter(r => r.date === date);
     const tx = paid.filter(t => dateInZone(new Date(t.purchased_at), c.timezone) === date);
     const ds = conversations.filter(s => s.activity_dates.includes(date));
-    const prior = allDayUsers(shiftDate(date, -1)); const weekPrior = allDayUsers(shiftDate(date, -7)); const current = allDayUsers(date);
+    const cohortKeys = [...new Set(di.map(i => i.install_key))];
+    const installReturn = (n: number) => {
+      const day = shiftDate(date, n);
+      if (!a.events || day > c.end) return { cohort: null as number | null, returned: null as number | null, rate: null as number | null };
+      const active = new Set(input.events.filter(r => r.date === day && r.install_key).map(r => r.install_key!));
+      const returned = cohortKeys.filter(k => active.has(k)).length;
+      return { cohort: cohortKeys.length, returned, rate: ratio(returned, cohortKeys.length) };
+    };
+    const d1 = installReturn(1); const d7 = installReturn(7);
     const duration = new Map<string, number>();
     rows.forEach(r => { if (r.install_key && r.ga_session_id) { const k = `${r.install_key}:${r.ga_session_id}`; duration.set(k, (duration.get(k) || 0) + r.engagement_sec); } });
     return { date, active_users: a.events ? users(undefined, rows) : null, new_users: a.events ? unique(di.map(i => i.install_key)) : null,
@@ -178,10 +185,8 @@ export function buildReport(c: AnalyticsContext, input: Input) {
       avg_app_duration: a.events ? divide(sum([...duration.values()], v => v), duration.size) : null,
       deletions: a.events ? sum(rows.filter(r => r.event === "chat_session_dispose"), r => Number(r.count)) : null,
       dispose_rate: a.conversations ? ratio(ds.filter(s => s.deleted_at && dateInZone(new Date(s.deleted_at), c.timezone) === date).length, ds.length) : null,
-      d1_cohort: a.events ? prior.size : null, d1_returned: a.events ? [...prior].filter(u => current.has(u)).length : null,
-      d1_retention: a.events ? ratio([...prior].filter(u => current.has(u)).length, prior.size) : null,
-      d7_cohort: a.events ? weekPrior.size : null, d7_returned: a.events ? [...weekPrior].filter(u => current.has(u)).length : null,
-      d7_retention: a.events ? ratio([...weekPrior].filter(u => current.has(u)).length, weekPrior.size) : null,
+      d1_cohort: d1.cohort, d1_returned: d1.returned, d1_retention: d1.rate,
+      d7_cohort: d7.cohort, d7_returned: d7.returned, d7_retention: d7.rate,
       revenue: paymentReady ? sum(tx, net) : input.revenuecat?.daily.find(r => r.date === date)?.revenue ?? null,
       recharge_revenue: paymentReady ? sum(tx.filter(t => classify(t) === "recharge"), net) : null,
       bundle_revenue: paymentReady ? sum(tx.filter(t => classify(t) === "bundle"), net) : null,
