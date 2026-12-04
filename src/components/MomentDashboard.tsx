@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useLocale } from "@/contexts/LocaleContext";
 import type { Report } from "@/lib/analytics/model";
@@ -225,7 +226,7 @@ export function MomentDashboard() {
   </>;
   return <RangeContext.Provider value={{ ranges, setRange: (key, range) => setRanges(v => ({ ...v, [key]: range })) }}><div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
     <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--card-bg)] px-4 py-4"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#18181b] text-xl font-bold text-pink-400">M.</span><h1 className="font-semibold">{text("Moment 分析", "Moment Analytics")}</h1></div>
-      <nav aria-label="Dashboard sections" className="flex flex-wrap gap-1">{(Object.keys(labels) as Tab[]).map(t => <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)} className={`rounded-full px-3 py-2 text-sm ${tab === t ? "bg-[var(--accent)] text-white" : "text-[var(--secondary-text)]"}`}>{labels[t][zh ? 0 : 1]}</button>)}</nav>
+      <nav aria-label="Dashboard sections" className="flex flex-wrap gap-1">{(Object.keys(labels) as Tab[]).map(t => <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)} className={`rounded-full px-3 py-2 text-sm ${tab === t ? "bg-[var(--accent)] text-white" : "text-[var(--secondary-text)]"}`}>{labels[t][zh ? 0 : 1]}</button>)}<Link href="/web" className="rounded-full px-3 py-2 text-sm text-[var(--secondary-text)]">Web</Link></nav>
       <div className="flex items-center gap-3 text-xs"><button onClick={() => setLocale(zh ? "en" : "zh")}>{zh ? "English" : "中文"}</button>{authEnabled && <button onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); memory.clear(); window.location.href = "/login"; }}>{text("登出", "Sign out")}</button>}</div>
     </div></header>
     <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6">
