@@ -160,8 +160,8 @@ export function webAnalyticsQuery(table: string): string {
     ARRAY(SELECT AS STRUCT action_name AS action, method,
       COUNT(*) AS total, COUNTIF(success=1) AS successes,
       COUNTIF(outcome='failed') AS failed, COUNTIF(outcome='unconfirmed') AS unconfirmed,
-      APPROX_QUANTILES(duration_ms IGNORE NULLS, 100)[OFFSET(50)] AS p50_ms,
-      APPROX_QUANTILES(duration_ms IGNORE NULLS, 100)[OFFSET(95)] AS p95_ms
+      APPROX_QUANTILES(duration_ms, 100 IGNORE NULLS)[OFFSET(50)] AS p50_ms,
+      APPROX_QUANTILES(duration_ms, 100 IGNORE NULLS)[OFFSET(95)] AS p95_ms
       FROM manual WHERE event='action_result' AND action_name IS NOT NULL
       GROUP BY action, method ORDER BY total DESC LIMIT 30) AS actions,
     ARRAY(SELECT AS STRUCT COALESCE(product_type,'(none)') AS product_type, COUNT(*) AS count, COUNT(DISTINCT user_pseudo_id) AS users

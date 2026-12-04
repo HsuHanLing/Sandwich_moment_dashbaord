@@ -34,6 +34,9 @@ export function sourceFailure(error: unknown): { code: string; message: string }
   if (Number(e?.code) === 403 || /accessDenied|permission|access denied/i.test(message + reason)) return { code: "access_denied", message: "The deployed service account needs BigQuery job and source-table read permissions" };
   if (Number(e?.code) === 404 || /notFound|not found/i.test(message + reason)) return { code: "table_not_found", message: "The configured events table was not found; check project, dataset and query location" };
   if (/default credentials|invalid_grant|invalid credential|private key|invalid JSON|unauthenticated/i.test(message + reason) || Number(e?.code) === 401) return { code: "credentials_missing", message: "Check the deployed Google service-account credentials" };
-  if (Number(e?.code) === 400 || /invalidQuery|syntax error|unrecognized name|correlated subquer|mismatched column count/i.test(message + reason)) return { code: "query_invalid", message: "BigQuery rejected the SQL; inspect the matching server error for the query location" };
+  if (Number(e?.code) === 400 || /invalidQuery|syntax error|unrecognized name|correlated subquer|mismatched column count/i.test(message + reason)) {
+    const detail = (message || reason).replace(/\s+/g, " ").trim().slice(0, 180);
+    return { code: "query_invalid", message: detail ? `BigQuery rejected the SQL: ${detail}` : "BigQuery rejected the SQL; inspect the matching server error for the query location" };
+  }
   return { code: "unavailable", message: "Source request failed; inspect the matching server error" };
 }
