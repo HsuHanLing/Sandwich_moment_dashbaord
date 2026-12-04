@@ -64,41 +64,78 @@ export function webAnalyticsQuery(table: string): string {
   ), retention AS (
     SELECT c.first_date AS date,
       COUNT(*) AS cohort_size,
-      COUNTIF(DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 1 DAY) <= DATE(@end)
-        AND EXISTS(SELECT 1 FROM page_days p WHERE p.user_pseudo_id=c.user_pseudo_id
-          AND p.date=FORMAT_DATE('%F',DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 1 DAY)))) AS d1_returned,
-      COUNTIF(DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 7 DAY) <= DATE(@end)
-        AND EXISTS(SELECT 1 FROM page_days p WHERE p.user_pseudo_id=c.user_pseudo_id
-          AND p.date=FORMAT_DATE('%F',DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 7 DAY)))) AS d7_returned,
-      DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 1 DAY) <= DATE(@end) AS d1_ready,
-      DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 7 DAY) <= DATE(@end) AS d7_ready
-    FROM cohorts c GROUP BY c.first_date
-  ), daily AS (
-    SELECT d.date,
-      (SELECT COUNT(DISTINCT user_pseudo_id) FROM page_views p WHERE p.date=d.date) AS visitors,
-      (SELECT COUNT(DISTINCT user_pseudo_id) FROM first_visits f WHERE f.date=d.date) AS new_visitors,
-      (SELECT COUNT(DISTINCT p.user_pseudo_id) FROM page_views p
-        WHERE p.date=d.date AND NOT EXISTS(SELECT 1 FROM first_visits f WHERE f.user_pseudo_id=p.user_pseudo_id AND f.date=d.date)) AS returning_visitors,
-      (SELECT COUNT(DISTINCT ga_session_id) FROM page_views p WHERE p.date=d.date AND ga_session_id IS NOT NULL) AS sessions,
-      (SELECT COUNT(*) FROM auto a WHERE a.date=d.date AND a.event='session_start') AS session_starts,
-      (SELECT COUNT(*) FROM page_views p WHERE p.date=d.date) AS page_views,
-      (SELECT COUNT(DISTINCT user_pseudo_id) FROM manual m WHERE m.date=d.date
-        AND m.event IN ('card_profile_open','card_rose','card_photo_request','chat_from_card')) AS card_users,
-      (SELECT COUNT(DISTINCT user_pseudo_id) FROM manual m WHERE m.date=d.date AND m.event='chat_from_card') AS chat_entry_users,
-      (SELECT COUNT(*) FROM manual m WHERE m.date=d.date AND m.event='checkout_start') AS checkout_starts,
-      (SELECT COUNTIF(success=1) FROM manual m WHERE m.date=d.date AND m.event='action_result') AS action_successes,
-      (SELECT COUNT(*) FROM manual m WHERE m.date=d.date AND m.event='action_result') AS action_total,
-      r.cohort_size AS d1_cohort, r.d1_returned, r.d1_ready, r.d7_returned, r.d7_ready
+      COUNTIF(d1.user_pseudo_id IS NOT NULL) AS d1_returned,
+      COUNTIF(d7.user_pseudo_id IS NOT NULL) AS d7_returned,
+      LOGICAL_OR(DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 1 DAY) <= DATE(@end)) AS d1_ready,
+      LOGICAL_OR(DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 7 DAY) <= DATE(@end)) AS d7_ready
+    FROM cohorts c
+    LEFT JOIN page_days d1
+      ON d1.user_pseudo_id=c.user_pseudo_id
+      AND d1.date=FORMAT_DATE('%F',DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 1 DAY))
+      AND DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 1 DAY) <= DATE(@end)
+    LEFT JOIN page_days d7
+      ON d7.user_pseudo_id=c.user_pseudo_id
+      AND d7.date=FORMAT_DATE('%F',DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 7 DAY))
+      AND DATE_ADD(PARSE_DATE('%F',c.first_date), INTERVAL 7 DAY) <= DATE(@end)
+    GROUP BY c.first_date
+  ), daily_visitors AS (
+    SELECT date, COUNT(DISTINCT user_pseudo_id) AS visitors,
+      COUNT(DISTINCT ga_session_id) AS sessions,
+      COUNT(*) AS page_view_count
+    FROM page_views GROUP BY date
+  ), daily_new AS (
+    SELECT date, COUNT(DISTINCT user_pseudo_id) AS new_visitors FROM first_visits GROUP BY date
+  ), daily_returning AS (
+    SELECT p.date, COUNT(DISTINCT p.user_pseudo_id) AS returning_visitors
+    FROM page_views p
+    LEFT JOIN first_visits f ON f.user_pseudo_id=p.user_pseudo_id AND f.date=p.date
+    WHERE f.user_pseudo_id IS NULL
+    GROUP BY p.date
+  ), daily_session_starts AS (
+    SELECT date, COUNT(*) AS session_starts FROM auto WHERE event='session_start' GROUP BY date
+  ), daily_cards AS (
+    SELECT date,
+      COUNT(DISTINCT IF(event IN ('card_profile_open','card_rose','card_photo_request','chat_from_card'), user_pseudo_id, NULL)) AS card_users,
+      COUNT(DISTINCT IF(event='chat_from_card', user_pseudo_id, NULL)) AS chat_entry_users,
+      COUNTIF(event='checkout_start') AS checkout_starts,
+      COUNTIF(event='action_result' AND success=1) AS action_successes,
+      COUNTIF(event='action_result') AS action_total
+    FROM manual GROUP BY date
+  ), calendar AS (
+    SELECT FORMAT_DATE('%F', day) AS date
     FROM UNNEST(GENERATE_DATE_ARRAY(DATE(@start), DATE(@end))) AS day
-    CROSS JOIN UNNEST([STRUCT(FORMAT_DATE('%F', day) AS date)]) d
-    LEFT JOIN retention r ON r.date=d.date
+  ), daily AS (
+    SELECT c.date,
+      IFNULL(v.visitors, 0) AS visitors,
+      IFNULL(n.new_visitors, 0) AS new_visitors,
+      IFNULL(ret.returning_visitors, 0) AS returning_visitors,
+      IFNULL(v.sessions, 0) AS sessions,
+      IFNULL(ss.session_starts, 0) AS session_starts,
+      IFNULL(v.page_view_count, 0) AS page_views,
+      IFNULL(cd.card_users, 0) AS card_users,
+      IFNULL(cd.chat_entry_users, 0) AS chat_entry_users,
+      IFNULL(cd.checkout_starts, 0) AS checkout_starts,
+      IFNULL(cd.action_successes, 0) AS action_successes,
+      IFNULL(cd.action_total, 0) AS action_total,
+      r.cohort_size AS d1_cohort, r.d1_returned, r.d1_ready, r.d7_returned, r.d7_ready
+    FROM calendar c
+    LEFT JOIN daily_visitors v USING (date)
+    LEFT JOIN daily_new n USING (date)
+    LEFT JOIN daily_returning ret USING (date)
+    LEFT JOIN daily_session_starts ss USING (date)
+    LEFT JOIN daily_cards cd USING (date)
+    LEFT JOIN retention r USING (date)
+  ), period_returning AS (
+    SELECT COUNT(DISTINCT p.user_pseudo_id) AS returning_visitors
+    FROM page_views p
+    LEFT JOIN first_visits f ON f.user_pseudo_id=p.user_pseudo_id
+    WHERE f.user_pseudo_id IS NULL
   )
   SELECT
     (SELECT COUNT(DISTINCT user_pseudo_id) FROM page_views) AS visitors,
     (SELECT COUNT(*) FROM first_visits) AS first_visit_events,
     (SELECT COUNT(DISTINCT user_pseudo_id) FROM first_visits) AS new_visitors,
-    (SELECT COUNT(DISTINCT p.user_pseudo_id) FROM page_views p
-      WHERE NOT EXISTS(SELECT 1 FROM first_visits f WHERE f.user_pseudo_id=p.user_pseudo_id)) AS returning_visitors,
+    (SELECT returning_visitors FROM period_returning) AS returning_visitors,
     (SELECT COUNT(DISTINCT ga_session_id) FROM page_views WHERE ga_session_id IS NOT NULL) AS sessions,
     (SELECT COUNT(*) FROM auto WHERE event='session_start') AS session_starts,
     (SELECT COUNT(*) FROM page_views) AS page_views,
@@ -123,8 +160,8 @@ export function webAnalyticsQuery(table: string): string {
     ARRAY(SELECT AS STRUCT action_name AS action, method,
       COUNT(*) AS total, COUNTIF(success=1) AS successes,
       COUNTIF(outcome='failed') AS failed, COUNTIF(outcome='unconfirmed') AS unconfirmed,
-      APPROX_QUANTILES(duration_ms, 100 IGNORE NULLS)[OFFSET(50)] AS p50_ms,
-      APPROX_QUANTILES(duration_ms, 100 IGNORE NULLS)[OFFSET(95)] AS p95_ms
+      APPROX_QUANTILES(duration_ms IGNORE NULLS, 100)[OFFSET(50)] AS p50_ms,
+      APPROX_QUANTILES(duration_ms IGNORE NULLS, 100)[OFFSET(95)] AS p95_ms
       FROM manual WHERE event='action_result' AND action_name IS NOT NULL
       GROUP BY action, method ORDER BY total DESC LIMIT 30) AS actions,
     ARRAY(SELECT AS STRUCT COALESCE(product_type,'(none)') AS product_type, COUNT(*) AS count, COUNT(DISTINCT user_pseudo_id) AS users

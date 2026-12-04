@@ -25,7 +25,7 @@ async function loadWeb(c: AnalyticsContext): Promise<WebReport> {
     return assembleWebReport(c, row, { reasons, errors });
   } catch (e) {
     const issue = sourceFailure(e);
-    console.error(`Moment web query failed [${issue.code}]`, e instanceof Error ? e.message : "Unknown error");
+    console.error(`Moment web query failed [${issue.code}]`, e instanceof Error ? e.message : "Unknown error", e);
     errors.push({ source: "WebEvents", ...issue });
     reasons.push(`WebEvents [${issue.code}]: ${issue.message}`);
     return assembleWebReport(c, emptyRow(), { reasons, errors });

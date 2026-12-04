@@ -15,6 +15,8 @@ test("web SQL keeps constant suffix pruning and distinct user counts in BigQuery
   assert.match(sql, /event_platform='web'/);
   assert.match(sql, /ga_platform='WEB'/);
   assert.match(sql, /device\.web_info\.browser/);
+  assert.match(sql, /APPROX_QUANTILES\(duration_ms IGNORE NULLS, 100\)/);
+  assert.doesNotMatch(sql, /EXISTS\s*\(/);
   assert.doesNotMatch(sql, /amount_usd|revenue|currency/);
 });
 
