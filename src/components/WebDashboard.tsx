@@ -189,6 +189,8 @@ export function WebDashboard() {
               <Card label={text("每人頁次", "Pages / visitor")} value={d.summary.pages_per_visitor} kind="decimal" note={calc("page_view", "count(page_view) / count(distinct user_pseudo_id)", "count(page_view) / count(distinct user_pseudo_id)")} />
               <Card label={text("D1 留存", "D1 retention")} value={d.summary.d1_retention} kind="percent" note={calc("first_visit → page_view", "first_visit 當日隊列，次日仍有 page_view 的比例；觀察未滿顯示 —", "Share of that day's first_visit cohort with page_view next day; — until mature")} />
               <Card label={text("D7 留存", "D7 retention")} value={d.summary.d7_retention} kind="percent" note={calc("first_visit → page_view", "first_visit 當日隊列，第 7 天仍有 page_view 的比例；觀察未滿顯示 —", "Share of that day's first_visit cohort with page_view on day 7; — until mature")} />
+              <Card label={text("Daily checkin 次數", "Daily checkin events")} value={d.summary.checkin_events} note={calc("daily_checkin_claimed", "count(daily_checkin_claimed)\n已簽到或沒有可領日的正常返回也可能上報", "count(daily_checkin_claimed)\nAlready-claimed or empty-day returns can fire")} />
+              <Card label={text("Daily checkin 人數", "Daily checkin users")} value={d.summary.checkin_users} note={calc("daily_checkin_claimed", "count(distinct user_pseudo_id) WHERE daily_checkin_claimed", "count(distinct user_pseudo_id) WHERE daily_checkin_claimed")} />
             </Grid>
             <ChartBox title={text("每日訪客", "Daily visitors")} note={text("訪客是當天有 page_view 的去重 user_pseudo_id。", "Visitors are distinct user_pseudo_id with page_view that day.")}>
               <ResponsiveContainer width="100%" height="100%"><LineChart data={d.daily}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="date" tick={axisTick} /><YAxis tick={axisTick} allowDecimals={false} /><Tooltip {...tipStyle} /><Legend />
@@ -207,6 +209,7 @@ export function WebDashboard() {
               { key: "card_users", title: text("卡片互動人數", "Card users") },
               { key: "chat_entry_users", title: text("聊天入口人數", "Chat entry users") },
               { key: "checkout_starts", title: text("結帳發起", "Checkout starts") },
+              { key: "checkins", title: text("Daily checkin", "Daily checkin"), note: calc("daily_checkin_claimed", "當天 count(daily_checkin_claimed)", "count(daily_checkin_claimed) that day") },
               { key: "action_success_rate", title: text("操作成功率", "Action success"), format: "percent", note: text("success=1 / action_result 總數；unconfirmed 不算失敗", "success=1 / action_result total; unconfirmed is not failure") },
               { key: "d1_retention", title: text("D1", "D1"), format: "percent" },
               { key: "d7_retention", title: text("D7", "D7"), format: "percent" },

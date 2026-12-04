@@ -16,7 +16,7 @@ export type WebCheckinRow = { day: number | null; count: number; users: number }
 export type WebDailyRow = {
   date: string; visitors: number; new_visitors: number | null; returning_visitors: number;
   sessions: number; session_starts: number; page_views: number; card_users: number; chat_entry_users: number;
-  checkout_starts: number; action_success_rate: number | null;
+  checkout_starts: number; checkins: number; action_success_rate: number | null;
   d1_retention: number | null; d7_retention: number | null;
   d1_cohort: number | null; d1_returned: number | null; d7_cohort: number | null; d7_returned: number | null;
 };
@@ -31,7 +31,8 @@ export type WebReport = {
   summary: {
     visitors: number; new_visitors: number | null; returning_visitors: number;
     dau: number; sessions: number; session_starts: number; page_views: number;
-    pages_per_visitor: number | null; d1_retention: number | null; d7_retention: number | null;
+    pages_per_visitor: number | null; checkin_events: number; checkin_users: number;
+    d1_retention: number | null; d7_retention: number | null;
   };
   daily: WebDailyRow[];
   paths: WebPathRow[];
@@ -56,10 +57,12 @@ export type WebQueryRow = {
   sessions: number;
   session_starts: number;
   page_views: number;
+  checkin_events?: number;
+  checkin_users?: number;
   daily: {
     date: string; visitors: number; new_visitors: number; returning_visitors: number;
     sessions: number; session_starts: number; page_views: number; card_users: number;
-    chat_entry_users: number; checkout_starts: number; action_successes: number; action_total: number;
+    chat_entry_users: number; checkout_starts: number; checkins?: number; action_successes: number; action_total: number;
     d1_cohort: number | null; d1_returned: number | null; d7_cohort: number | null; d7_returned: number | null;
   }[];
   paths: WebPathRow[];
@@ -102,6 +105,7 @@ export function assembleWebReport(c: AnalyticsContext, row: WebQueryRow, opts?: 
       card_users: Number(d.card_users) || 0,
       chat_entry_users: Number(d.chat_entry_users) || 0,
       checkout_starts: Number(d.checkout_starts) || 0,
+      checkins: Number(d.checkins) || 0,
       action_success_rate: ratio(Number(d.action_successes) || 0, actionTotal),
       d1_cohort: d1Cohort, d1_returned: d1Returned,
       d7_cohort: d7Cohort, d7_returned: d7Returned,
@@ -129,6 +133,8 @@ export function assembleWebReport(c: AnalyticsContext, row: WebQueryRow, opts?: 
       session_starts: Number(row.session_starts) || 0,
       page_views: Number(row.page_views) || 0,
       pages_per_visitor: divide(Number(row.page_views) || 0, visitors),
+      checkin_events: Number(row.checkin_events) || 0,
+      checkin_users: Number(row.checkin_users) || 0,
       d1_retention: ratio(d1Eligible.reduce((n, d) => n + (d.d1_returned || 0), 0), d1Eligible.reduce((n, d) => n + (d.d1_cohort || 0), 0)),
       d7_retention: ratio(d7Eligible.reduce((n, d) => n + (d.d7_returned || 0), 0), d7Eligible.reduce((n, d) => n + (d.d7_cohort || 0), 0)),
     },
@@ -165,7 +171,7 @@ export function demoWebReport(c: AnalyticsContext): WebReport {
     return {
       date, visitors, new_visitors: newVisitors, returning_visitors: visitors - newVisitors,
       sessions: visitors + 5, session_starts: visitors + 2, page_views: visitors * 4,
-      card_users: 12 + i, chat_entry_users: 6 + (i % 4), checkout_starts: 2 + (i % 2),
+      card_users: 12 + i, chat_entry_users: 6 + (i % 4), checkout_starts: 2 + (i % 2), checkins: 3 + (i % 2),
       action_successes: 18, action_total: 20,
       d1_cohort: d1Ready ? newVisitors : null,
       d1_returned: d1Ready ? Math.round(newVisitors * 0.35) : null,
@@ -175,7 +181,7 @@ export function demoWebReport(c: AnalyticsContext): WebReport {
   });
   return assembleWebReport(c, {
     visitors: 120, first_visit_events: 40, new_visitors: 40, returning_visitors: 80,
-    sessions: 150, session_starts: 140, page_views: 480,
+    sessions: 150, session_starts: 140, page_views: 480, checkin_events: 27, checkin_users: 20,
     daily: dailyRaw,
     paths: [{ path: "/", count: 200, users: 90 }, { path: "/chat/:id", count: 120, users: 45 }, { path: "/moments/:id", count: 80, users: 30 }],
     navigations: [{ destination: "/chat/:id", count: 60, users: 40 }, { destination: "/", count: 30, users: 25 }],

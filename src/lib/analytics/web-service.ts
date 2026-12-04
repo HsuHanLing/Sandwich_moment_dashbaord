@@ -35,7 +35,7 @@ async function loadWeb(c: AnalyticsContext): Promise<WebReport> {
 function emptyRow(): WebQueryRow {
   return {
     visitors: 0, first_visit_events: 0, new_visitors: 0, returning_visitors: 0,
-    sessions: 0, session_starts: 0, page_views: 0,
+    sessions: 0, session_starts: 0, page_views: 0, checkin_events: 0, checkin_users: 0,
     daily: [], paths: [], navigations: [], cards: [], characters: [], actions: [],
     checkout_starts: [], checkout_results: [], checkins: [], geo: [], devices: [], browsers: [], languages: [],
   };

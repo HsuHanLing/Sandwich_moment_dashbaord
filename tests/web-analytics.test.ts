@@ -12,7 +12,9 @@ test("web SQL keeps constant suffix pruning and distinct user counts in BigQuery
   assert.match(sql, /COUNT\(DISTINCT user_pseudo_id\)/);
   assert.doesNotMatch(sql, /_TABLE_SUFFIX NOT IN \(SELECT/);
   assert.doesNotMatch(sql, /INFORMATION_SCHEMA/);
-  assert.match(sql, /event_platform='web'/);
+  assert.match(sql, /event_platform='web' OR \(event_platform IS NULL AND ga_platform='WEB'\)/);
+  assert.match(sql, /geo\.country IS NULL OR geo\.country NOT IN/);
+  assert.match(sql, /daily_checkin_claimed/);
   assert.match(sql, /ga_platform='WEB'/);
   assert.match(sql, /device\.web_info\.browser/);
   assert.match(sql, /APPROX_QUANTILES\(duration_ms, 100 IGNORE NULLS\)/);

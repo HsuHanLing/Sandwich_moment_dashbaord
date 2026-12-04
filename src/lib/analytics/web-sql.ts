@@ -39,10 +39,12 @@ export function webAnalyticsQuery(table: string): string {
       device.web_info.browser AS browser, device.language AS language,
       platform AS ga_platform, TIMESTAMP_MICROS(event_timestamp) AS occurred_at
     FROM source
-    WHERE geo.country NOT IN ('China','Hong Kong','Singapore') AND (@geo='' OR geo.country=@geo)
+    WHERE (geo.country IS NULL OR geo.country NOT IN ('China','Hong Kong','Singapore'))
+      AND (@geo='' OR geo.country=@geo)
   ), manual AS (
     SELECT * FROM base
-    WHERE event_platform='web' AND event IN (${MANUAL})
+    WHERE event IN (${MANUAL})
+      AND (event_platform='web' OR (event_platform IS NULL AND ga_platform='WEB'))
       AND (page_path IS NULL OR NOT STARTS_WITH(page_path,'/admin'))
       AND date BETWEEN @start AND @end
   ), auto AS (
@@ -98,6 +100,7 @@ export function webAnalyticsQuery(table: string): string {
       COUNT(DISTINCT IF(event IN ('card_profile_open','card_rose','card_photo_request','chat_from_card'), user_pseudo_id, NULL)) AS card_users,
       COUNT(DISTINCT IF(event='chat_from_card', user_pseudo_id, NULL)) AS chat_entry_users,
       COUNTIF(event='checkout_start') AS checkout_starts,
+      COUNTIF(event='daily_checkin_claimed') AS checkins,
       COUNTIF(event='action_result' AND success=1) AS action_successes,
       COUNTIF(event='action_result') AS action_total
     FROM manual GROUP BY date
@@ -115,6 +118,7 @@ export function webAnalyticsQuery(table: string): string {
       IFNULL(cd.card_users, 0) AS card_users,
       IFNULL(cd.chat_entry_users, 0) AS chat_entry_users,
       IFNULL(cd.checkout_starts, 0) AS checkout_starts,
+      IFNULL(cd.checkins, 0) AS checkins,
       IFNULL(cd.action_successes, 0) AS action_successes,
       IFNULL(cd.action_total, 0) AS action_total,
       r.cohort_size AS d1_cohort, r.d1_returned, r.d1_ready, r.d7_returned, r.d7_ready
@@ -139,8 +143,10 @@ export function webAnalyticsQuery(table: string): string {
     (SELECT COUNT(DISTINCT ga_session_id) FROM page_views WHERE ga_session_id IS NOT NULL) AS sessions,
     (SELECT COUNT(*) FROM auto WHERE event='session_start') AS session_starts,
     (SELECT COUNT(*) FROM page_views) AS page_views,
+    (SELECT COUNT(*) FROM manual WHERE event='daily_checkin_claimed') AS checkin_events,
+    (SELECT COUNT(DISTINCT user_pseudo_id) FROM manual WHERE event='daily_checkin_claimed') AS checkin_users,
     ARRAY(SELECT AS STRUCT date, visitors, new_visitors, returning_visitors, sessions, session_starts, page_views,
-      card_users, chat_entry_users, checkout_starts, action_successes, action_total,
+      card_users, chat_entry_users, checkout_starts, checkins, action_successes, action_total,
       IF(d1_ready, d1_cohort, NULL) AS d1_cohort,
       IF(d1_ready, d1_returned, NULL) AS d1_returned,
       IF(d7_ready, d1_cohort, NULL) AS d7_cohort,
